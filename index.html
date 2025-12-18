@@ -1,0 +1,398 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <title>Neijing Reader (Week 1)</title>
+  <style>
+    :root{
+      --bg:#0b0f14; --card:#111826; --text:#e6edf3; --muted:#9fb0c0;
+      --border:#223044; --accent:#7dd3fc; --btn:#1a2333; --btnOn:#223a55;
+      --safe-top: env(safe-area-inset-top);
+      --safe-bot: env(safe-area-inset-bottom);
+      --radius:16px;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0; background:var(--bg); color:var(--text);
+      font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,"Noto Sans",sans-serif;
+      -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility;
+      padding: calc(12px + var(--safe-top)) 12px calc(84px + var(--safe-bot)) 12px;
+    }
+    header{
+      position:sticky; top:0; z-index:10;
+      margin: -12px -12px 12px -12px;
+      padding: calc(12px + var(--safe-top)) 12px 12px 12px;
+      background: linear-gradient(to bottom, rgba(11,15,20,.98), rgba(11,15,20,.86), rgba(11,15,20,0));
+      backdrop-filter: blur(10px);
+    }
+    .title{font-size:18px; font-weight:700; margin:0 0 10px 0}
+    .sub{margin:0; color:var(--muted); font-size:13px}
+    .toolbar{
+      display:flex; gap:8px; flex-wrap:wrap;
+      margin-top:10px;
+    }
+    button{
+      border:1px solid var(--border);
+      background:var(--btn);
+      color:var(--text);
+      padding:10px 12px;
+      border-radius:999px;
+      font-size:14px;
+      line-height:1;
+      cursor:pointer;
+      touch-action:manipulation;
+    }
+    button[aria-pressed="true"]{ background:var(--btnOn); border-color:#2d4d70; }
+    .card{
+      background:var(--card);
+      border:1px solid var(--border);
+      border-radius:var(--radius);
+      padding:14px;
+    }
+    .hint{
+      margin:10px 0 0 0;
+      color:var(--muted);
+      font-size:13px;
+    }
+    .text{
+      font-size:22px;
+      line-height:1.9;
+      letter-spacing:0.02em;
+      word-break:break-word;
+    }
+    .en{
+      font-size:16px;
+      line-height:1.7;
+      letter-spacing:0;
+    }
+    .char{
+      display:inline-block;
+      padding:2px 1px;
+      border-radius:8px;
+      transition: background .12s ease;
+      user-select:none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .char:hover{ background: rgba(125, 211, 252, .14); }
+    .char:active{ background: rgba(125, 211, 252, .22); }
+    .punct{ color:var(--muted); padding:0 1px; user-select:text; }
+    .footerBox{
+      position:fixed;
+      left:12px; right:12px;
+      bottom: calc(12px + var(--safe-bot));
+      background: rgba(17,24,38,.92);
+      border:1px solid var(--border);
+      border-radius: 999px;
+      padding: 10px 14px;
+      display:flex;
+      gap:10px;
+      align-items:center;
+      justify-content:space-between;
+      backdrop-filter: blur(10px);
+      z-index:20;
+    }
+    .pinyin{
+      display:flex; gap:10px; align-items:baseline;
+      overflow:hidden;
+      min-width:0;
+    }
+    .pboxChar{
+      font-size:18px; font-weight:800; color:var(--accent);
+      flex:0 0 auto;
+    }
+    .pboxPinyin{
+      font-size:14px; color:var(--text);
+      white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+      min-width:0;
+    }
+    .smallBtn{
+      padding:10px 12px;
+      font-size:14px;
+      flex:0 0 auto;
+    }
+    .sr{position:absolute; left:-9999px;}
+  </style>
+</head>
+<body>
+  <header>
+    <p class="title">Huangdi Neijing Reader — Week 1 (Excerpt)</p>
+    <p class="sub">Tap a character to hear it. Hover/press to see pinyin.</p>
+    <div class="toolbar" role="group" aria-label="Language toggles">
+      <button id="btnHans" aria-pressed="true">中文（简体）</button>
+      <button id="btnHant" aria-pressed="false">中文（繁體）</button>
+      <button id="btnEn" aria-pressed="false">English</button>
+      <button id="btnPinyin" aria-pressed="true">Pinyin hover</button>
+      <button id="btnSound" aria-pressed="true">Tap to speak</button>
+    </div>
+  </header>
+
+  <main class="card">
+    <div id="content" class="text" aria-live="polite"></div>
+    <p class="hint">
+      iPhone tip: if audio doesn’t play the first time, tap any character once to “unlock” speech on Safari, then tap again.
+    </p>
+  </main>
+
+  <div class="footerBox" aria-live="polite">
+    <div class="pinyin">
+      <div class="pboxChar" id="pChar">—</div>
+      <div class="pboxPinyin" id="pPinyin">Hover/press a character to see pinyin here.</div>
+    </div>
+    <button class="smallBtn" id="btnStop">Stop</button>
+  </div>
+
+<script>
+/**
+ * This page is built to be easy to extend.
+ * Replace/append items in TEXT_BLOCKS with more text (e.g., the full chapter).
+ *
+ * For accurate pinyin on hover, provide per-character pinyin aligned to the Chinese text,
+ * excluding punctuation and whitespace. (See example below.)
+ */
+
+const TEXT_BLOCKS = [
+  {
+    // Week 1 core excerpt (verbatim)
+    zhHans: "上古之人，其知道者，法于阴阳，和于术数。食饮有节，起居有常，不妄作劳，故能形与神俱，而尽终其天年，度百岁乃去。",
+    zhHant: "上古之人，其知道者，法於陰陽，和於術數。食飲有節，起居有常，不妄作勞，故能形與神俱，而盡終其天年，度百歲乃去。",
+    en: "People in ancient times who understood the Way modeled themselves on yin–yang and stayed in harmony with proper methods and timing. They ate and drank with moderation, lived with regular rhythms, and did not force effort recklessly. Therefore body and spirit stayed together, and they completed their natural lifespan—passing on in fullness rather than depletion.",
+
+    // Per-character pinyin for the simplified line above.
+    // IMPORTANT: one pinyin syllable per Chinese character (punctuation not included).
+    pinyinCharsHans: [
+      "shàng","gǔ","zhī","rén","qí","zhī","dào","zhě",
+      "fǎ","yú","yīn","yáng","hé","yú","shù","shù",
+      "shí","yǐn","yǒu","jié","qǐ","jū","yǒu","cháng",
+      "bù","wàng","zuò","láo","gù","néng","xíng","yǔ","shén","jù",
+      "ér","jìn","zhōng","qí","tiān","nián","dù","bǎi","suì","nǎi","qù"
+    ],
+
+    // Per-character pinyin for the traditional line above (same sounds, different chars in a few places).
+    pinyinCharsHant: [
+      "shàng","gǔ","zhī","rén","qí","zhī","dào","zhě",
+      "fǎ","yú","yīn","yáng","hé","yú","shù","shù",
+      "shí","yǐn","yǒu","jié","qǐ","jū","yǒu","cháng",
+      "bù","wàng","zuò","láo","gù","néng","xíng","yǔ","shén","jù",
+      "ér","jìn","zhōng","qí","tiān","nián","dù","bǎi","suì","nǎi","qù"
+    ]
+  }
+];
+
+// ------------------ state ------------------
+let mode = "hans";          // "hans" | "hant" | "en"
+let showPinyin = true;
+let tapToSpeak = true;
+let lastHover = { char: "—", pinyin: "" };
+
+const elContent = document.getElementById("content");
+const elPChar = document.getElementById("pChar");
+const elPPinyin = document.getElementById("pPinyin");
+
+const btnHans = document.getElementById("btnHans");
+const btnHant = document.getElementById("btnHant");
+const btnEn = document.getElementById("btnEn");
+const btnPinyin = document.getElementById("btnPinyin");
+const btnSound = document.getElementById("btnSound");
+const btnStop = document.getElementById("btnStop");
+
+// ------------------ helpers ------------------
+function isCJKChar(ch){
+  // Basic check: covers most CJK Unified Ideographs + extensions, enough for our use
+  const code = ch.codePointAt(0);
+  return (
+    (code >= 0x4E00 && code <= 0x9FFF) ||
+    (code >= 0x3400 && code <= 0x4DBF) ||
+    (code >= 0x20000 && code <= 0x2A6DF) ||
+    (code >= 0x2A700 && code <= 0x2B73F) ||
+    (code >= 0x2B740 && code <= 0x2B81F) ||
+    (code >= 0x2B820 && code <= 0x2CEAF) ||
+    (code >= 0xF900 && code <= 0xFAFF)
+  );
+}
+
+function splitGraphemes(str){
+  // Use Intl.Segmenter if available to correctly handle surrogate pairs
+  if (window.Intl && Intl.Segmenter){
+    const seg = new Intl.Segmenter("zh", { granularity: "grapheme" });
+    return Array.from(seg.segment(str), s => s.segment);
+  }
+  // Fallback
+  return Array.from(str);
+}
+
+function setPressed(btn, pressed){
+  btn.setAttribute("aria-pressed", pressed ? "true" : "false");
+}
+
+function updatePinyinBox(char, pinyin){
+  if (!showPinyin) return;
+  lastHover = { char, pinyin };
+  elPChar.textContent = char || "—";
+  elPPinyin.textContent = pinyin ? `${pinyin}` : "—";
+}
+
+function resetPinyinBox(){
+  if (!showPinyin) return;
+  elPChar.textContent = lastHover.char || "—";
+  elPPinyin.textContent = lastHover.pinyin || "Hover/press a character to see pinyin here.";
+}
+
+// ------------------ speech ------------------
+function getVoiceFor(lang){
+  const voices = window.speechSynthesis ? speechSynthesis.getVoices() : [];
+  if (!voices || !voices.length) return null;
+
+  // Prefer Chinese voices if present
+  const preferred = voices.find(v => v.lang && v.lang.toLowerCase().startsWith(lang.toLowerCase()));
+  if (preferred) return preferred;
+
+  // Fallback: any zh voice
+  const anyZh = voices.find(v => v.lang && v.lang.toLowerCase().startsWith("zh"));
+  return anyZh || null;
+}
+
+function speakText(text){
+  if (!tapToSpeak) return;
+  if (!("speechSynthesis" in window)) return;
+
+  // Stop any ongoing speech first
+  speechSynthesis.cancel();
+
+  const u = new SpeechSynthesisUtterance(text);
+  // iOS Safari typically supports zh-CN voices; use zh-CN for both variants.
+  if (mode === "en") u.lang = "en-US";
+  else u.lang = "zh-CN";
+
+  const voice = (mode === "en") ? getVoiceFor("en") : getVoiceFor("zh");
+  if (voice) u.voice = voice;
+
+  u.rate = (mode === "en") ? 1.0 : 0.9;   // slightly slower for Chinese chars
+  u.pitch = 1.0;
+  u.volume = 1.0;
+
+  speechSynthesis.speak(u);
+}
+
+btnStop.addEventListener("click", () => {
+  if ("speechSynthesis" in window) speechSynthesis.cancel();
+});
+
+// Some browsers load voices asynchronously
+if ("speechSynthesis" in window) {
+  speechSynthesis.onvoiceschanged = () => {};
+}
+
+// ------------------ rendering ------------------
+function render(){
+  elContent.className = (mode === "en") ? "text en" : "text";
+  elContent.innerHTML = "";
+
+  TEXT_BLOCKS.forEach((block, blockIdx) => {
+    const wrap = document.createElement("div");
+    wrap.style.marginBottom = "14px";
+
+    if (mode === "en"){
+      wrap.textContent = block.en;
+      elContent.appendChild(wrap);
+      return;
+    }
+
+    const text = (mode === "hans") ? block.zhHans : block.zhHant;
+    const pList = (mode === "hans") ? block.pinyinCharsHans : block.pinyinCharsHant;
+
+    const graphemes = splitGraphemes(text);
+    let pIndex = 0;
+
+    graphemes.forEach((g) => {
+      if (isCJKChar(g)){
+        const span = document.createElement("span");
+        span.className = "char";
+        span.textContent = g;
+
+        // Assign pinyin from the per-char list (best accuracy)
+        const py = pList[pIndex] || "";
+        pIndex++;
+
+        span.dataset.pinyin = py;
+        span.dataset.char = g;
+
+        // Hover for desktop, press for mobile
+        span.addEventListener("mouseenter", () => updatePinyinBox(g, py));
+        span.addEventListener("mouseleave", () => resetPinyinBox());
+
+        // Mobile-friendly: touchstart shows pinyin
+        span.addEventListener("touchstart", (e) => {
+          // Do not prevent default so click can still fire for speech.
+          updatePinyinBox(g, py);
+        }, { passive: true });
+
+        // Click to speak this character
+        span.addEventListener("click", () => {
+          updatePinyinBox(g, py);
+          speakText(g);
+        });
+
+        wrap.appendChild(span);
+      } else {
+        const s = document.createElement("span");
+        s.className = "punct";
+        s.textContent = g;
+        wrap.appendChild(s);
+      }
+    });
+
+    // Safety check for pinyin alignment
+    // If you extend text and pinyin gets misaligned, this helps you notice.
+    if (pIndex !== pList.length) {
+      const warn = document.createElement("div");
+      warn.style.marginTop = "8px";
+      warn.style.color = "var(--muted)";
+      warn.style.fontSize = "12px";
+      warn.textContent = `⚠️ Pinyin alignment note: used ${pIndex} pinyin items, but list has ${pList.length}. (If you edited the text, update pinyinChars.)`;
+      wrap.appendChild(warn);
+    }
+
+    elContent.appendChild(wrap);
+  });
+}
+
+// ------------------ toggles ------------------
+function setMode(next){
+  mode = next;
+  setPressed(btnHans, mode === "hans");
+  setPressed(btnHant, mode === "hant");
+  setPressed(btnEn, mode === "en");
+  // Reset box in English mode
+  if (mode === "en"){
+    elPChar.textContent = "EN";
+    elPPinyin.textContent = "Hover/tap pinyin is disabled in English mode.";
+  } else {
+    elPChar.textContent = "—";
+    elPPinyin.textContent = "Hover/press a character to see pinyin here.";
+    lastHover = { char: "—", pinyin: "" };
+  }
+  render();
+}
+
+btnHans.addEventListener("click", () => setMode("hans"));
+btnHant.addEventListener("click", () => setMode("hant"));
+btnEn.addEventListener("click", () => setMode("en"));
+
+btnPinyin.addEventListener("click", () => {
+  showPinyin = !showPinyin;
+  setPressed(btnPinyin, showPinyin);
+  document.querySelector(".footerBox").style.display = showPinyin ? "flex" : "none";
+});
+
+btnSound.addEventListener("click", () => {
+  tapToSpeak = !tapToSpeak;
+  setPressed(btnSound, tapToSpeak);
+  if (!tapToSpeak && "speechSynthesis" in window) speechSynthesis.cancel();
+});
+
+// Init
+render();
+</script>
+</body>
+</html>
